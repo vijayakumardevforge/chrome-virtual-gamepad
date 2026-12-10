@@ -1,0 +1,78 @@
+{
+  "manifest_version": 3,
+  "name": "XPad — Keyboard & Mouse Virtual Gamepad",
+  "version": "1.0.0",
+  "description": "Maps keyboard and mouse inputs to a virtual Xbox or PlayStation gamepad via the HTML5 Gamepad API for Xbox Cloud Gaming and HTML5 game testing.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "storage",
+    "scripting",
+    "tabs",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://*.xbox.com/*",
+    "https://*.xboxlive.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "src/background/service-worker.js"
+  },
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "XPad Virtual Gamepad (Shift+F9 / Ctrl+Shift+X)",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+X",
+        "mac": "Command+Shift+X"
+      },
+      "description": "Open XPad Controller popup"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.xbox.com/*",
+        "https://*.xboxlive.com/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "src/shared/defaults.js",
+        "src/content/gamepad-math.js",
+        "src/content/main-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://*.xbox.com/*",
+        "https://*.xboxlive.com/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "src/shared/defaults.js",
+        "src/shared/storage.js",
+        "src/content/isolated-bridge.js"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "all_frames": true
+    }
+  ]
+}

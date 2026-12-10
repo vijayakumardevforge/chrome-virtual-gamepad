@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XPad Virtual Controller Tester</title>
+  <link rel="stylesheet" href="tester.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="top-bar">
+      <div>
+        <h1>XPad Virtual Gamepad Tester</h1>
+        <p class="subtitle">Tests <code>navigator.getGamepads()</code> directly against your active preset</p>
+      </div>
+      <div class="controls">
+        <span id="tester-preset-badge" class="pill">Preset: Loading...</span>
+        <select id="tester-controller-select" class="btn" aria-label="Controller Mode"></select>
+        <button id="btn-toggle-active" class="btn primary">Enable Virtual Gamepad</button>
+        <button id="btn-lock-arena" class="btn">Lock Mouse (F8)</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="panel">
+        <h2>Analog Sticks &amp; Pointer Lock Arena</h2>
+        <div class="sticks-row">
+          <div class="stick-box">
+            <div class="stick-label">Left Stick (WASD)</div>
+            <div class="stick-circle">
+              <div id="dot-left" class="stick-dot"></div>
+            </div>
+            <div id="readout-left" class="mono">X: 0.000  Y: 0.000</div>
+          </div>
+
+          <div class="stick-box">
+            <div class="stick-label">Right Stick (Mouse / Keys)</div>
+            <div class="stick-circle">
+              <div id="dot-right" class="stick-dot"></div>
+            </div>
+            <div id="readout-right" class="mono">X: 0.000  Y: 0.000</div>
+          </div>
+        </div>
+
+        <div id="pointer-arena" class="arena" tabindex="0">
+          <div id="arena-status" class="arena-text">
+            Click here (or press <strong>F8</strong>) to lock mouse and test Right Stick aiming.<br />
+            Press <strong>Esc</strong> anytime to unlock cursor.
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 id="buttons-heading">Standard 17-Button State</h2>
+        <div id="buttons-grid" class="buttons-grid"></div>
+        <h3 class="subhead">Live <code>navigator.getGamepads()[0]</code> Snapshot</h3>
+        <pre id="raw-json" class="raw-box">Waiting for gamepad...</pre>
+      </section>
+    </div>
+  </div>
+
+  <script src="../shared/defaults.js"></script>
+  <script src="../shared/storage.js"></script>
+  <script src="../content/gamepad-math.js"></script>
+  <script src="../content/main-hook.js"></script>
+  <script src="tester.js"></script>
+</body>
+</html>
