@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const Defaults = require('../src/shared/defaults.js');
 const Storage = require('../src/shared/storage.js');
+const Calibrator = require('../src/shared/calibrator.js');
 const MathCore = require('../src/content/gamepad-math.js');
 
 test('manifest.json is valid Manifest V3 with required scripts and icons', () => {
@@ -26,6 +27,10 @@ test('manifest.json is valid Manifest V3 with required scripts and icons', () =>
   for (const iconPath of Object.values(manifest.icons)) {
     assert.ok(fs.existsSync(path.join(root, iconPath)), `Missing icon: ${iconPath}`);
   }
+
+  // Ensure no deprecated 'unload' listener triggers Permissions-Policy errors on play.xbox.com
+  const bridgeSrc = fs.readFileSync(path.join(root, 'src/content/isolated-bridge.js'), 'utf8');
+  assert.equal(/addEventListener\(\s*['"]unload['"]/.test(bridgeSrc), false);
 });
 
 test('computeDigitalStick handles single axes, opposition cancellation, and unit-circle diagonals', () => {
@@ -68,12 +73,63 @@ test('createMouseStickMapper applies deadzone compensation, invertY, circular cl
   assert.deepEqual(idle, { x: 0, y: 0 });
 
   // ADS sensitivity scaling reduces deflection when adsActive=true and adsScale=0.5
-  const adsCfg = Object.assign({}, cfg, { deadzone: 0.0, curve: 1.0, adsScale: 0.5 });
+  const adsCfg = Object.assign({}, cfg, { deadzone: 0.0, curve: 1.0, adsScale: 0.5, persistence: 0.0 });
+  mapper.reset();
   mapper.addDelta(20, 0);
   const normalX = mapper.step(adsCfg, 16.67, false).x;
+  mapper.reset();
   mapper.addDelta(20, 0);
   const adsX = mapper.step(adsCfg, 16.67, true).x;
   assert.ok(adsX < normalX && Math.abs(adsX - normalX * 0.5) < 1e-6);
+});
+
+test('createMouseStickMapper persistence prevents jagged drop-to-zero spikes and traces smooth circles', () => {
+  const mapper = MathCore.createMouseStickMapper();
+  const cfg = {
+    enabled: true,
+    sensitivityX: 1.4,
+    sensitivityY: 1.4,
+    deadzone: 0.12,
+    curve: 0.85,
+    smoothing: 0.25,
+    persistence: 0.45,
+    invertY: false,
+    maxDeltaPx: 80
+  };
+
+  // Feed steady motion, then simulate a 16.67ms dropped polling frame (dx=0, dy=0)
+  for (let i = 0; i < 4; i++) {
+    mapper.addDelta(24, 0);
+    mapper.step(cfg, 16.67);
+  }
+  const beforeDrop = mapper.step(cfg, 16.67).x;
+  // Missed polling tick: stick must persist smoothly (>= 75% of previous position) rather than snapping to 0
+  const duringDrop = mapper.step(cfg, 16.67).x;
+  assert.ok(duringDrop >= beforeDrop * 0.75, `Expected persistent hold >= 75% (${beforeDrop}), got ${duringDrop}`);
+
+  // Once hand truly stops for ~160ms, stick must settle cleanly back to (0, 0)
+  let stopped = { x: duringDrop, y: 0 };
+  for (let i = 0; i < 12; i++) {
+    stopped = mapper.step(cfg, 16.67);
+  }
+  assert.deepEqual(stopped, { x: 0, y: 0 });
+
+  // Simulate circular sweep with every 4th frame missing a mouse poll -> radius stays smooth without spikes to 0
+  mapper.reset();
+  const radii = [];
+  for (let i = 0; i < 40; i++) {
+    const angle = (i / 40) * Math.PI * 2;
+    if (i % 4 !== 2) {
+      mapper.addDelta(Math.cos(angle) * 26, Math.sin(angle) * 26);
+    }
+    const pt = mapper.step(cfg, 16.67);
+    if (i >= 8) {
+      radii.push(Math.hypot(pt.x, pt.y));
+    }
+  }
+  const minR = Math.min(...radii);
+  const maxR = Math.max(...radii);
+  assert.ok(minR > 0.35 && minR / maxR > 0.70, `Circular path had drop-out spike: minR=${minR}, maxR=${maxR}`);
 });
 
 test('buildGamepadSnapshot produces standard 17-button / 4-axis gamepad snapshot', () => {
@@ -191,4 +247,36 @@ test('storage auto-switch matching, upgrade merging, and JSON preset import vali
   assert.deepEqual(imported[0].bindings.Touchpad, ['Tab']);
 
   assert.throws(() => Storage.parseImportedPresets('not valid json'));
+});
+
+test('Calibrator analyzes 1000Hz high-speed vs 125Hz low-speed mouse streams into balanced right-stick settings', () => {
+  // Simulate 1000Hz high-DPI mouse (1ms samples, ~110 px per 16.67ms flick frame)
+  const fastSamples = [];
+  for (let i = 0; i < 60; i++) {
+    fastSamples.push({ dx: 6.5, dy: 0, tMs: 100 + i * 1, phase: 'flick' });
+  }
+  for (let i = 0; i < 40; i++) {
+    fastSamples.push({ dx: 3.0, dy: 0, tMs: 300 + i * 1, phase: 'horizontal' });
+    fastSamples.push({ dx: 0, dy: 2.5, tMs: 400 + i * 1, phase: 'vertical' });
+  }
+  for (let i = 0; i < 30; i++) {
+    fastSamples.push({ dx: 0.4, dy: 0.3, tMs: 500 + i * 1, phase: 'precision' });
+  }
+  const fastResult = Calibrator.analyzeCalibration(fastSamples);
+  assert.equal(fastResult.metrics.estimatedHz, 1000);
+  assert.equal(fastResult.recommendedMouse.smoothing, 0.10);
+  assert.ok(fastResult.recommendedMouse.sensitivityX < 1.0, `High-DPI mouse should yield SensX < 1.0, got ${fastResult.recommendedMouse.sensitivityX}`);
+  assert.match(fastResult.metrics.speedTier, /High Speed/);
+
+  // Simulate 125Hz low-DPI mouse (8ms samples, ~1000 px/s -> ~17-24 px/frame)
+  const slowSamples = [];
+  for (let i = 0; i < 30; i++) {
+    slowSamples.push({ dx: 8, dy: 0, tMs: 1000 + i * 8, phase: 'flick' });
+  }
+  const slowResult = Calibrator.analyzeCalibration(slowSamples);
+  assert.equal(slowResult.metrics.estimatedHz, 125);
+  assert.equal(slowResult.recommendedMouse.smoothing, 0.25);
+  assert.ok(slowResult.recommendedMouse.sensitivityX > 1.8, `Low-DPI mouse should yield SensX > 1.8, got ${slowResult.recommendedMouse.sensitivityX}`);
+
+  assert.throws(() => Calibrator.analyzeCalibration([{ dx: 1, dy: 0, tMs: 10, phase: 'flick' }]));
 });

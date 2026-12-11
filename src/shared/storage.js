@@ -27,6 +27,7 @@
       deadzone: clampNum(rawMouse.deadzone, 0.0, 0.45, Defaults.DEFAULT_MOUSE_SETTINGS.deadzone),
       curve: clampNum(rawMouse.curve, 0.3, 2.5, Defaults.DEFAULT_MOUSE_SETTINGS.curve),
       smoothing: clampNum(rawMouse.smoothing, 0.0, 0.85, Defaults.DEFAULT_MOUSE_SETTINGS.smoothing),
+      persistence: clampNum(rawMouse.persistence, 0.0, 0.85, Defaults.DEFAULT_MOUSE_SETTINGS.persistence),
       invertY: Boolean(rawMouse.invertY),
       maxDeltaPx: clampNum(rawMouse.maxDeltaPx, 20, 250, Defaults.DEFAULT_MOUSE_SETTINGS.maxDeltaPx)
     };
@@ -91,12 +92,23 @@
     const finalPresets = presets.length > 0 ? presets : base.presets;
     const activeExists = finalPresets.some((p) => p.id === raw.activePresetId);
 
+    const lastCalibration = (raw.lastCalibration && typeof raw.lastCalibration === 'object')
+      ? {
+          estimatedHz: clampNum(raw.lastCalibration.estimatedHz, 60, 8000, 125),
+          p95FramePx: clampNum(raw.lastCalibration.p95FramePx, 1, 2000, 60),
+          speedTier: typeof raw.lastCalibration.speedTier === 'string'
+            ? raw.lastCalibration.speedTier.slice(0, 48)
+            : ''
+        }
+      : null;
+
     return {
       enabled: typeof raw.enabled === 'boolean' ? raw.enabled : base.enabled,
       showHud: typeof raw.showHud === 'boolean' ? raw.showHud : base.showHud,
       autoSwitch: typeof raw.autoSwitch === 'boolean' ? raw.autoSwitch : base.autoSwitch,
       theme: ['system', 'dark', 'light'].includes(raw.theme) ? raw.theme : 'system',
       activePresetId: activeExists ? raw.activePresetId : finalPresets[0].id,
+      lastCalibration,
       presets: finalPresets
     };
   }

@@ -248,15 +248,31 @@
 
   if (isTopFrame) {
     let lastHref = location.href;
-    const navTimer = setInterval(() => {
-      if (location.href !== lastHref) {
-        lastHref = location.href;
-        tryAutoSwitch();
-        updateHud();
-      }
-    }, 800);
+    let navTimer = null;
 
-    window.addEventListener('unload', () => clearInterval(navTimer));
+    function startNavTimer() {
+      if (navTimer !== null) return;
+      navTimer = setInterval(() => {
+        if (location.href !== lastHref) {
+          lastHref = location.href;
+          tryAutoSwitch();
+          updateHud();
+        }
+      }, 800);
+    }
+
+    startNavTimer();
+    window.addEventListener('pagehide', () => {
+      if (navTimer !== null) {
+        clearInterval(navTimer);
+        navTimer = null;
+      }
+    });
+    window.addEventListener('pageshow', () => {
+      startNavTimer();
+      tryAutoSwitch();
+      updateHud();
+    });
     window.addEventListener('popstate', () => {
       tryAutoSwitch();
       updateHud();

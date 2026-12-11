@@ -101,12 +101,15 @@
           <div class="row-between">
             <div>
               <div class="label-strong">Mouse &rarr; Right Stick</div>
-              <div class="hint">Pointer Lock camera steering on stream</div>
+              <div id="mouse-cal-hint" class="hint">Pointer Lock camera steering on stream</div>
             </div>
-            <label class="switch">
-              <input type="checkbox" id="mouse-enabled" />
-              <span class="slider"></span>
-            </label>
+            <div class="row-actions">
+              <button id="btn-auto-calibrate" class="mini-btn accent" title="Guided arrow calibration for mouse speed and DPI">Calibrate</button>
+              <label class="switch">
+                <input type="checkbox" id="mouse-enabled" />
+                <span class="slider"></span>
+              </label>
+            </div>
           </div>
         </div>
 
@@ -158,6 +161,14 @@
                 <span id="val-smoothing" class="badge-num">0.20</span>
               </div>
               <input id="mouse-smoothing" type="range" min="0" max="0.85" step="0.05" />
+            </div>
+
+            <div class="slider-cell slider-wide">
+              <div class="row-between">
+                <label for="mouse-persistence">Persistence (Hold Across Frames)</label>
+                <span id="val-persistence" class="badge-num">0.40</span>
+              </div>
+              <input id="mouse-persistence" type="range" min="0" max="0.85" step="0.05" />
             </div>
           </div>
         </div>

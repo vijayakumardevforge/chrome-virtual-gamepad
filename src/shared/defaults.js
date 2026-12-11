@@ -65,6 +65,7 @@
     deadzone: 0.12,
     curve: 0.85,
     smoothing: 0.25,
+    persistence: 0.40,
     invertY: false,
     maxDeltaPx: 80
   };

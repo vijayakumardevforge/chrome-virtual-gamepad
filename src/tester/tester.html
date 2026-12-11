@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>XPad Virtual Controller Tester</title>
+  <title>XPad Virtual Controller Tester &amp; Mouse Calibrator</title>
   <link rel="stylesheet" href="tester.css" />
 </head>
 <body>
@@ -11,7 +11,7 @@
     <header class="top-bar">
       <div>
         <h1>XPad Virtual Gamepad Tester</h1>
-        <p class="subtitle">Tests <code>navigator.getGamepads()</code> directly against your active preset</p>
+        <p class="subtitle">Tests <code>navigator.getGamepads()</code> and auto-calibrates Right Stick sensitivity from your mouse</p>
       </div>
       <div class="controls">
         <span id="tester-preset-badge" class="pill">Preset: Loading...</span>
@@ -21,13 +21,59 @@
       </div>
     </header>
 
+    <!-- Guided Mouse Auto-Calibration Panel -->
+    <section id="cal-panel" class="panel cal-panel">
+      <div class="cal-header">
+        <div>
+          <h2>Guided Mouse Speed &amp; Sensitivity Calibration</h2>
+          <p class="subtitle">Follow the directional arrows while moving your mouse. XPad measures your mouse speed &amp; polling rate and auto-tunes your Right Stick.</p>
+        </div>
+        <div class="cal-actions">
+          <button id="btn-cal-start" class="btn primary">Start Arrow Calibration</button>
+          <button id="btn-cal-cancel" class="btn hidden">Cancel</button>
+          <button id="btn-cal-undo" class="btn hidden">Undo Applied</button>
+        </div>
+      </div>
+
+      <div id="cal-stage" class="cal-stage" tabindex="0">
+        <div id="cal-arrow-badge" class="cal-arrow-badge mode-idle">&harr;</div>
+        <div id="cal-instruction" class="cal-instruction">Click <strong>Start Arrow Calibration</strong> to lock cursor and begin</div>
+        <div id="cal-subtext" class="cal-subtext">4 short guided steps (~11 seconds total): Horizontal Swipe &rarr; Vertical Pitch &rarr; Quick Flicks &rarr; Slow Aim Track</div>
+
+        <div class="cal-progress-wrap">
+          <div id="cal-progress-bar" class="cal-progress-bar"></div>
+        </div>
+
+        <div class="cal-live-metrics">
+          <span id="cal-step-label" class="pill">Ready</span>
+          <span id="cal-live-hz" class="pill">Polling: -- Hz</span>
+          <span id="cal-live-speed" class="pill">Speed: 0 px/s</span>
+        </div>
+      </div>
+
+      <div id="cal-results" class="cal-results hidden">
+        <div class="cal-res-col">
+          <div class="cal-res-title">Detected Mouse Profile</div>
+          <div id="cal-res-summary" class="cal-res-grid"></div>
+        </div>
+        <div class="cal-res-col">
+          <div class="cal-res-title">Auto-Applied Right Stick Settings</div>
+          <div id="cal-res-applied" class="cal-res-grid"></div>
+        </div>
+      </div>
+    </section>
+
     <div class="grid">
       <section class="panel">
-        <h2>Analog Sticks &amp; Pointer Lock Arena</h2>
+        <div class="panel-head-row">
+          <h2>Analog Sticks &amp; Path Trail</h2>
+          <button id="btn-clear-trail" class="btn small-btn">Clear Trails</button>
+        </div>
         <div class="sticks-row">
           <div class="stick-box">
             <div class="stick-label">Left Stick (WASD)</div>
             <div class="stick-circle">
+              <canvas id="trail-left" width="136" height="136" class="stick-trail"></canvas>
               <div id="dot-left" class="stick-dot"></div>
             </div>
             <div id="readout-left" class="mono">X: 0.000  Y: 0.000</div>
@@ -36,6 +82,7 @@
           <div class="stick-box">
             <div class="stick-label">Right Stick (Mouse / Keys)</div>
             <div class="stick-circle">
+              <canvas id="trail-right" width="136" height="136" class="stick-trail"></canvas>
               <div id="dot-right" class="stick-dot"></div>
             </div>
             <div id="readout-right" class="mono">X: 0.000  Y: 0.000</div>
@@ -61,6 +108,7 @@
 
   <script src="../shared/defaults.js"></script>
   <script src="../shared/storage.js"></script>
+  <script src="../shared/calibrator.js"></script>
   <script src="../content/gamepad-math.js"></script>
   <script src="../content/main-hook.js"></script>
   <script src="tester.js"></script>

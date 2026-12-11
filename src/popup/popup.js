@@ -7,6 +7,7 @@
 
   let state = null;
   let activeCaptureTarget = null; // { kind: 'binding' | 'toggleKey', id: string }
+  let localSaveDepth = 0;
 
   const els = {
     toggleEnabled: document.getElementById('toggle-enabled'),
@@ -20,12 +21,15 @@
     btnDupPreset: document.getElementById('btn-dup-preset'),
     btnDelPreset: document.getElementById('btn-del-preset'),
     mouseEnabled: document.getElementById('mouse-enabled'),
+    mouseCalHint: document.getElementById('mouse-cal-hint'),
+    btnAutoCalibrate: document.getElementById('btn-auto-calibrate'),
     mouseSensX: document.getElementById('mouse-sens-x'),
     mouseSensY: document.getElementById('mouse-sens-y'),
     mouseAdsScale: document.getElementById('mouse-ads-scale'),
     mouseDeadzone: document.getElementById('mouse-deadzone'),
     mouseCurve: document.getElementById('mouse-curve'),
     mouseSmoothing: document.getElementById('mouse-smoothing'),
+    mousePersistence: document.getElementById('mouse-persistence'),
     mouseInvertY: document.getElementById('mouse-invert-y'),
     valSensX: document.getElementById('val-sens-x'),
     valSensY: document.getElementById('val-sens-y'),
@@ -33,6 +37,7 @@
     valDeadzone: document.getElementById('val-deadzone'),
     valCurve: document.getElementById('val-curve'),
     valSmoothing: document.getElementById('val-smoothing'),
+    valPersistence: document.getElementById('val-persistence'),
     btnToggleKey: document.getElementById('btn-toggle-key'),
     hotkeyWarning: document.getElementById('hotkey-warning'),
     hotkeyWarningText: document.getElementById('hotkey-warning-text'),
@@ -71,7 +76,12 @@
   }
 
   async function persist(msg) {
-    state = await Storage.saveState(state);
+    localSaveDepth++;
+    try {
+      state = await Storage.saveState(state);
+    } finally {
+      setTimeout(() => { localSaveDepth = Math.max(0, localSaveDepth - 1); }, 80);
+    }
     if (msg) setStatus(msg);
   }
 
@@ -106,12 +116,19 @@
 
     // Mouse settings
     els.mouseEnabled.checked = Boolean(preset.mouse.enabled);
+    if (state.lastCalibration && state.lastCalibration.speedTier) {
+      const shortTier = state.lastCalibration.speedTier.split('/')[0].trim();
+      els.mouseCalHint.textContent = `Tuned: ${state.lastCalibration.estimatedHz} Hz • ${shortTier}`;
+    } else {
+      els.mouseCalHint.textContent = 'Pointer Lock camera steering on stream';
+    }
     els.mouseSensX.value = preset.mouse.sensitivityX;
     els.mouseSensY.value = preset.mouse.sensitivityY;
     els.mouseAdsScale.value = preset.mouse.adsScale !== undefined ? preset.mouse.adsScale : 1.0;
     els.mouseDeadzone.value = preset.mouse.deadzone;
     els.mouseCurve.value = preset.mouse.curve;
     els.mouseSmoothing.value = preset.mouse.smoothing;
+    els.mousePersistence.value = preset.mouse.persistence !== undefined ? preset.mouse.persistence : 0.40;
     els.mouseInvertY.checked = Boolean(preset.mouse.invertY);
 
     els.valSensX.textContent = Number(preset.mouse.sensitivityX).toFixed(2);
@@ -120,6 +137,7 @@
     els.valDeadzone.textContent = Number(preset.mouse.deadzone).toFixed(2);
     els.valCurve.textContent = Number(preset.mouse.curve).toFixed(2);
     els.valSmoothing.textContent = Number(preset.mouse.smoothing).toFixed(2);
+    els.valPersistence.textContent = Number(els.mousePersistence.value).toFixed(2);
     const toggleKey = preset.toggleKey || 'F8';
     els.btnToggleKey.textContent = Defaults.formatKeyCode(toggleKey);
 
@@ -474,6 +492,11 @@
       chrome.tabs.create({ url });
     });
 
+    els.btnAutoCalibrate.addEventListener('click', () => {
+      const url = chrome.runtime.getURL('src/tester/tester.html?calibrate=1');
+      chrome.tabs.create({ url });
+    });
+
     els.selectPreset.addEventListener('change', async () => {
       state.activePresetId = els.selectPreset.value;
       await persist(`Switched to "${getPreset().name}"`);
@@ -550,6 +573,7 @@
     bindSlider(els.mouseDeadzone, els.valDeadzone, 'deadzone');
     bindSlider(els.mouseCurve, els.valCurve, 'curve');
     bindSlider(els.mouseSmoothing, els.valSmoothing, 'smoothing');
+    bindSlider(els.mousePersistence, els.valPersistence, 'persistence');
 
     els.mouseEnabled.addEventListener('change', async () => {
       getPreset().mouse.enabled = els.mouseEnabled.checked;
@@ -673,6 +697,19 @@
     renderAll();
     setStatus(`Active: ${getPreset().name}`);
     checkAndSyncActiveTab();
+
+    if (typeof chrome !== 'undefined' && chrome.storage) {
+      chrome.storage.onChanged.addListener((changes, areaName) => {
+        if (localSaveDepth > 0) return;
+        if (areaName !== 'local' && areaName !== 'sync') return;
+        const ch = changes[Storage.STORAGE_KEY];
+        if (ch && ch.newValue) {
+          state = Storage.normalizeState(ch.newValue);
+          renderAll();
+          checkAndSyncActiveTab();
+        }
+      });
+    }
   }
 
   init();

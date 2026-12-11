@@ -11,7 +11,8 @@ chrome-virtual-gamepad/
 ├── src/
 │   ├── shared/
 │   │   ├── defaults.js           # Standard Xbox/PS layouts, built-in presets, helpers
-│   │   └── storage.js            # Chrome storage persistence + JSON import/export validation
+│   │   ├── storage.js            # Chrome storage persistence + JSON import/export validation
+│   │   └── calibrator.js         # Mouse speed, polling rate & right-stick auto-calibration math
 │   ├── background/
 │   │   └── service-worker.js     # Defaults setup, badge status, popup & tab-injection handlers
 │   ├── content/
@@ -27,8 +28,9 @@ chrome-virtual-gamepad/
 │       ├── tester.css
 │       └── tester.js
 └── tests/
-    ├── gamepad-math.test.js      # Node.js unit tests (math, presets, storage, manifest)
-    └── e2e-chrome.test.js        # Automated Google Chrome CDP end-to-end tests
+    ├── gamepad-math.test.js      # Node.js unit tests (math, presets, calibrator, manifest)
+    ├── e2e-chrome.test.js        # Automated Google Chrome extension, popup & calibrator E2E tests
+    └── gameplay-e2e.test.js      # Automated real Chrome Pointer Lock FPS gameplay E2E test
 ```
 
 ## Features
@@ -38,13 +40,13 @@ chrome-virtual-gamepad/
   - Displays matching Xbox (`A/B/X/Y`, `LB/RB/LT/RT`) or PlayStation (`✕/◯/□/△`, `L1/R1/L2/R2`, `L3/R3`, `Create/Share`, `Options`, `PS`, `Touchpad`) labels across the popup editor and tester.
 - **Keyboard & Mouse Input Mapping**:
   - Multi-key bindings per button and directional stick axis (`KeyW`, `Space`, `Mouse0`, `Mouse2`, `WheelUp`, etc.).
-  - Pointer Lock mouse-to-right-stick emulation with configurable **X/Y sensitivity**, **LT/L2 ADS sensitivity scale**, **deadzone compensation**, **response curve**, **smoothing**, **Y-axis inversion**, and initial cursor-warp spike suppression.
+  - Pointer Lock mouse-to-right-stick emulation with configurable **X/Y sensitivity**, **LT/L2 ADS sensitivity scale**, **deadzone compensation**, **response curve**, **smoothing**, **frame-drop persistence**, **Y-axis inversion**, and initial cursor-warp spike suppression.
   - Diagonal circular normalization for WASD left-stick movement.
 - **Presets & Auto-Switch**:
   - Built-in presets for Xbox and PlayStation: *FPS / Action (Xbox)*, *PS5 DualSense — FPS / Action*, *PS4 DualShock 4 — Action / Adventure*, *Third-Person / Adventure (Xbox)*, *Racing / Driving*, and *Keyboard-Only RPG / Platformer*.
   - Create, duplicate, edit, delete, export, and import presets via JSON.
   - Auto-switch presets automatically when matching an Xbox Cloud Gaming URL slug or page title.
-- **Built-in Controller Tester**: Open directly from the extension popup (**Test**) to verify every button, trigger, and stick curve locally offline.
+- **Built-in Controller Tester & Guided Arrow Calibrator**: Open **Test** or click **Calibrate** in **Mouse & Aim** to run a 4-step guided arrow calibration (Horizontal, Vertical, Quick Flick, Slow Precision) that measures your mouse speed & polling rate (`Hz`) and auto-tunes Right Stick sensitivity.
 - **Live Tab Status & One-Click Activation**: The popup shows whether the active tab (`*.xbox.com`, `*.xboxlive.com`, `localhost`, `127.0.0.1`, or Chrome PWA app window) is hooked, auto-injects into open Xbox tabs on reload, and warns if your Quick Toggle Hotkey conflicts with a bound button.
 - **Shortcuts**:
   - **Open Popup**: Press `Ctrl + Shift + X` (`Command + Shift + X` on Mac) anywhere in Chrome, or `Shift + F9` on supported/activated pages.
@@ -66,7 +68,7 @@ chrome-virtual-gamepad/
 Requires Node.js (v20+):
 
 ```bash
-node --test tests/gamepad-math.test.js tests/e2e-chrome.test.js
+node --test tests/gamepad-math.test.js tests/e2e-chrome.test.js tests/gameplay-e2e.test.js
 ```
 
 ## Disclaimer & Important Notice

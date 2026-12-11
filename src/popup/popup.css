@@ -87,7 +87,7 @@ body {
 .app {
   display: flex;
   flex-direction: column;
-  height: 584px;
+  height: 596px;
 }
 
 @media (min-width: 430px) {
@@ -499,6 +499,13 @@ body {
   gap: 8px;
 }
 
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
 .label-strong {
   font-weight: 600;
   font-size: 12px;
@@ -511,19 +518,23 @@ body {
 
 /* Compact 2-Column Sliders Grid */
 .sliders-grid-card {
-  padding: 9px 11px;
+  padding: 8px 11px;
 }
 
 .sliders-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px 12px;
+  gap: 7px 12px;
 }
 
 .slider-cell {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
+}
+
+.slider-wide {
+  grid-column: 1 / -1;
 }
 
 .slider-cell label {

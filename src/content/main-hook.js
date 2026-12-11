@@ -39,6 +39,8 @@
   let rafId = null;
   let lastTickTime = performance.now();
   let pointerLockedAt = 0;
+  let lockInitiatedOnResumePrompt = false;
+  let mouseDeltaListener = null;
 
   let lastStatusBroadcast = 0;
   let lastStatusSig = '';
@@ -122,7 +124,10 @@
       return false;
     }
     const rect = media.getBoundingClientRect();
-    cachedLargeStream = rect.width >= window.innerWidth * 0.45 && rect.height >= window.innerHeight * 0.45;
+    cachedLargeStream = (
+      rect.width >= Math.max(320, window.innerWidth * 0.45) &&
+      rect.height >= Math.max(240, window.innerHeight * 0.45)
+    );
     return cachedLargeStream;
   }
 
@@ -405,6 +410,9 @@
 
     if (candidate && typeof candidate.requestPointerLock === 'function') {
       try {
+        if (typeof candidate.focus === 'function') {
+          candidate.focus({ preventScroll: true });
+        }
         const res = candidate.requestPointerLock();
         if (res && typeof res.catch === 'function') {
           res.catch(() => {});
@@ -583,6 +591,10 @@
     const gameSurface = locked ? true : isActiveGameSurface(e.target);
 
     if (mouseEnabled && !locked && gameSurface && e.button === 0) {
+      if (isResumePrompt(e.target)) {
+        lockInitiatedOnResumePrompt = true;
+        setTimeout(() => { lockInitiatedOnResumePrompt = false; }, 350);
+      }
       requestStreamPointerLock(e.target);
       blockNativeEvent(e);
       return;
@@ -614,11 +626,17 @@
     nativeWindowAddEventListener(ptrEvt, (e) => {
       if (!isEffectivelyActive()) return;
       if (e.target && e.target.closest && e.target.closest('#xpad-hud-root')) return;
-      if (ptrEvt === 'click' && !isPointerLocked() && isResumePrompt(e.target)) {
+      if (ptrEvt === 'click' && (lockInitiatedOnResumePrompt || (!isPointerLocked() && isResumePrompt(e.target)))) {
+        lockInitiatedOnResumePrompt = false;
         return;
       }
       if (isPointerLocked() || isActiveGameSurface(e.target)) {
-        blockNativeEvent(e);
+        if (ptrEvt === 'pointerdown') {
+          // Stop page pointerdown without calling preventDefault(), which would suppress mousedown/click
+          e.stopImmediatePropagation();
+        } else {
+          blockNativeEvent(e);
+        }
       }
     }, true);
   }
@@ -634,6 +652,9 @@
           blockNativeEvent(e);
           return;
         }
+        if (typeof mouseDeltaListener === 'function') {
+          mouseDeltaListener(dx, dy, e.timeStamp || performance.now());
+        }
         mouseMapper.addDelta(dx, dy);
       }
       blockNativeEvent(e);
@@ -646,7 +667,7 @@
     nativeWindowAddEventListener(moveEvt, (e) => {
       if (!isEffectivelyActive()) return;
       if (isPointerLocked() || isActiveGameSurface(e.target)) {
-        blockNativeEvent(e);
+        e.stopImmediatePropagation();
       }
     }, true);
   }
@@ -705,6 +726,7 @@
     applyConfig,
     setEnabled,
     requestStreamPointerLock,
+    onMouseDelta: (fn) => { mouseDeltaListener = typeof fn === 'function' ? fn : null; },
     getSnapshot: () => currentSnapshot
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

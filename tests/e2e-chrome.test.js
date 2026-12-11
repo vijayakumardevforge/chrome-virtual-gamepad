@@ -405,6 +405,46 @@ test('Real Chrome E2E: extension loads, spoofs Gamepad, blocks native KBM, switc
       return r.result ? r.result.value : null;
     }, 4000);
     assert.equal(disabledCheck, true);
+
+    // Verify guided calibration wizard in ?calibrate=1 mode saves tuned sensitivity & Undo restores
+    const { targetId: calTargetId } = await cdp.send('Target.createTarget', {
+      url: `chrome-extension://${extId}/src/tester/tester.html?calibrate=1`
+    });
+    const { sessionId: calSession } = await cdp.send('Target.attachToTarget', {
+      targetId: calTargetId,
+      flatten: true
+    });
+    await cdp.send('Runtime.enable', {}, calSession);
+
+    const calLoaded = await waitFor(async () => {
+      const r = await cdp.send('Runtime.evaluate', {
+        expression: `Boolean(window.__xpadCalibrateTest && document.getElementById('cal-panel').classList.contains('highlight'))`,
+        returnByValue: true
+      }, calSession);
+      return r.result ? r.result.value : false;
+    }, 4000);
+    assert.equal(calLoaded, true);
+
+    const calApplyRes = await cdp.send('Runtime.evaluate', {
+      expression: `(async () => {
+        const samples = [];
+        for (let i = 0; i < 50; i++) samples.push({ dx: 6, dy: 0, tMs: 100 + i, phase: 'flick' });
+        for (let i = 0; i < 30; i++) samples.push({ dx: 2, dy: 0, tMs: 250 + i, phase: 'horizontal' });
+        for (let i = 0; i < 30; i++) samples.push({ dx: 0, dy: 2, tMs: 350 + i, phase: 'vertical' });
+        const out = await window.__xpadCalibrateTest.analyzeAndApply(samples);
+        return {
+          sensX: out && out.recommendedMouse && out.recommendedMouse.sensitivityX,
+          resultsVisible: !document.getElementById('cal-results').classList.contains('hidden'),
+          undoVisible: !document.getElementById('btn-cal-undo').classList.contains('hidden')
+        };
+      })()`,
+      awaitPromise: true,
+      returnByValue: true
+    }, calSession);
+    assert.equal(calApplyRes.result.value.resultsVisible, true);
+    assert.equal(calApplyRes.result.value.undoVisible, true);
+    assert.ok(calApplyRes.result.value.sensX < 1.1);
+
     assert.deepEqual(pageErrors, [], 'Page should have zero JS exceptions');
   } finally {
     if (cdp) cdp.close();

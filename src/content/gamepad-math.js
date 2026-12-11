@@ -22,8 +22,13 @@
   function createMouseStickMapper() {
     let pendingDx = 0;
     let pendingDy = 0;
+    let clockMs = 0;
+    const windowSamples = [];
+    let velX = 0;
+    let velY = 0;
     let smoothX = 0;
     let smoothY = 0;
+    let idleMs = 0;
     const out = { x: 0, y: 0 };
 
     return {
@@ -35,8 +40,13 @@
       reset() {
         pendingDx = 0;
         pendingDy = 0;
+        clockMs = 0;
+        windowSamples.length = 0;
+        velX = 0;
+        velY = 0;
         smoothX = 0;
         smoothY = 0;
+        idleMs = 0;
         out.x = 0;
         out.y = 0;
       },
@@ -51,23 +61,101 @@
         pendingDy = 0;
 
         if (!enabled) {
+          windowSamples.length = 0;
+          velX = 0;
+          velY = 0;
           smoothX = 0;
           smoothY = 0;
+          idleMs = 0;
           out.x = 0;
           out.y = 0;
           return out;
         }
 
-        const dtFactor = clamp((Number.isFinite(dtMs) ? dtMs : 16.67) / 16.67, 0.25, 3.0);
+        const clampedDt = clamp(Number.isFinite(dtMs) ? dtMs : 16.67, 2.0, 50.0);
+        const dtFactor = clampedDt / 16.67;
+        clockMs += clampedDt;
+
         const maxDelta = Math.max(10, Number(cfg.maxDeltaPx) || 80);
         const adsMul = adsActive ? clamp(cfg.adsScale !== undefined ? cfg.adsScale : 1.0, 0.25, 2.0) : 1.0;
         const sensX = (cfg.sensitivityX !== undefined ? cfg.sensitivityX : Defaults.DEFAULT_MOUSE_SETTINGS.sensitivityX) * adsMul;
         const sensY = (cfg.sensitivityY !== undefined ? cfg.sensitivityY : Defaults.DEFAULT_MOUSE_SETTINGS.sensitivityY) * adsMul;
 
-        const vx = (dx / dtFactor) * sensX / maxDelta;
-        const vy = (dy / dtFactor) * sensY / maxDelta;
+        const rawSmooth = cfg.smoothing !== undefined ? cfg.smoothing : Defaults.DEFAULT_MOUSE_SETTINGS.smoothing;
+        const smoothing = clamp(rawSmooth, 0, 0.85);
+        const rawPersist = cfg.persistence !== undefined
+          ? cfg.persistence
+          : (cfg.smoothing === 0 ? 0 : Defaults.DEFAULT_MOUSE_SETTINGS.persistence);
+        const persistence = clamp(rawPersist, 0, 0.85);
 
-        const mag = Math.hypot(vx, vy);
+        const holdMs = persistence * 85;
+        const windowMs = (persistence <= 0.01 && smoothing <= 0.01) ? 0 : (18 + persistence * 55);
+
+        const instVx = (dx / dtFactor) * sensX / maxDelta;
+        const instVy = (dy / dtFactor) * sensY / maxDelta;
+        const hasInput = Math.hypot(dx, dy) > 1e-3;
+
+        if (windowMs > 0) {
+          if (hasInput) {
+            windowSamples.push({ vx: instVx, vy: instVy, dt: clampedDt, t: clockMs });
+          }
+          while (windowSamples.length > 0 && (clockMs - windowSamples[0].t > windowMs || windowSamples.length > 32)) {
+            windowSamples.shift();
+          }
+        } else {
+          windowSamples.length = 0;
+        }
+
+        if (hasInput) {
+          idleMs = 0;
+          if (windowSamples.length <= 1 || windowMs <= 0) {
+            velX = instVx;
+            velY = instVy;
+          } else {
+            let sumVx = 0;
+            let sumVy = 0;
+            let sumW = 0;
+            for (let i = 0; i < windowSamples.length; i++) {
+              const s = windowSamples[i];
+              const age = clockMs - s.t;
+              const w = (1.0 - 0.55 * clamp(age / windowMs, 0, 1)) * (s.dt / 16.67);
+              sumVx += s.vx * w;
+              sumVy += s.vy * w;
+              sumW += w;
+            }
+            const winVx = sumW > 0 ? (sumVx / sumW) : instVx;
+            const winVy = sumW > 0 ? (sumVy / sumW) : instVy;
+            const instMag = Math.hypot(instVx, instVy);
+            const winMag = Math.hypot(winVx, winVy);
+
+            // Fast attack on sudden flicks, smooth sliding average during steady aim/circles
+            if (instMag > winMag * 1.25) {
+              const attack = clamp(0.75 - smoothing * 0.35, 0.35, 0.85);
+              velX = winVx + (instVx - winVx) * attack;
+              velY = winVy + (instVy - winVy) * attack;
+            } else {
+              velX = winVx;
+              velY = winVy;
+            }
+          }
+        } else {
+          idleMs += clampedDt;
+          if (persistence <= 0.01 && smoothing <= 0.01) {
+            velX = 0;
+            velY = 0;
+          } else if (idleMs <= holdMs) {
+            const holdDecay = Math.pow(0.93, dtFactor);
+            velX *= holdDecay;
+            velY *= holdDecay;
+          } else {
+            windowSamples.length = 0;
+            const releaseFactor = Math.pow(Math.max(0.22, smoothing * 0.80), dtFactor);
+            velX *= releaseFactor;
+            velY *= releaseFactor;
+          }
+        }
+
+        const mag = Math.hypot(velX, velY);
         let targetX = 0;
         let targetY = 0;
 
@@ -77,19 +165,22 @@
           const deadzone = cfg.deadzone !== undefined ? cfg.deadzone : Defaults.DEFAULT_MOUSE_SETTINGS.deadzone;
           const curved = Math.pow(clampedMag, curve);
           const dz = clamp(deadzone, 0, 0.45);
-          const outMag = dz + (1.0 - dz) * curved;
-          targetX = (vx / mag) * outMag;
-          targetY = (vy / mag) * outMag * (cfg.invertY ? -1 : 1);
+          const dzRamp = Math.min(1.0, mag / 0.025);
+          const outMag = dz * dzRamp + (1.0 - dz) * curved;
+          targetX = (velX / mag) * outMag;
+          targetY = (velY / mag) * outMag * (cfg.invertY ? -1 : 1);
         }
 
-        const rawSmooth = cfg.smoothing !== undefined ? cfg.smoothing : Defaults.DEFAULT_MOUSE_SETTINGS.smoothing;
-        const smoothing = clamp(rawSmooth, 0, 0.85);
-        const alpha = 1.0 - Math.pow(smoothing, dtFactor);
+        const outAlpha = (smoothing <= 0.01 && persistence <= 0.01)
+          ? 1.0
+          : clamp(1.0 - Math.pow(smoothing * 0.65, dtFactor), 0.28, 1.0);
 
-        smoothX += (targetX - smoothX) * alpha;
-        smoothY += (targetY - smoothY) * alpha;
+        smoothX += (targetX - smoothX) * outAlpha;
+        smoothY += (targetY - smoothY) * outAlpha;
 
-        if (targetX === 0 && targetY === 0 && Math.hypot(smoothX, smoothY) < 0.008) {
+        if (!hasInput && idleMs > holdMs && Math.hypot(smoothX, smoothY) < 0.006) {
+          velX = 0;
+          velY = 0;
           smoothX = 0;
           smoothY = 0;
         }
